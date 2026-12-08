@@ -31,7 +31,7 @@ python -m http.server 8768 --directory C:\Users\User\Desktop\ProjectDaun\11_Mind
 | `index.html`, `css/`, `js/` | 게임 |
 | `js/config.js` | 조정할 숫자 (3,000km 기준, 확대 한도 등) |
 | `data/land.json` | 육지 (Natural Earth 50m, world-atlas) |
-| `data/countries.json` | 출제 나라 30개의 본토 영역 |
+| `data/countries/` | `index.json`(나라 목록·인구 순위·국기 위치) + 나라별 본토 영역(`xx.json`, 게임에 나온 나라만 받음). 쉬움=인구 1~15위, 보통=16~40위, 어려움=41~100위에서 매번 10개 무작위 |
 | `flags/` | 국기 SVG (flag-icons) |
 | `vendor/` | d3-geo, d3-array, topojson-client |
 | `tools/` | 데이터 만드는 스크립트 (배포에는 불필요) |

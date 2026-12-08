@@ -45,6 +45,10 @@
       this.highlight = null;     // 정답 나라
       this.lines = [];           // [[from, to]]
       this.markers = [];         // {lonlat, type, ...}
+      this.ghostLines = [];      // 내 머릿속 지구: [국기 위치, 실제 위치] 옅은 점선
+      this.bubble = null;        // {lonlat, lines:[제목, 설명]} 말풍선
+      this.hits = [];            // 마지막으로 그린 국기들의 누를 수 있는 영역
+      this.tapOutside = false;   // true면 지구 밖을 눌러도 onTap(null, x, y)
       this.pin = null;
       this.home = this.cfg.HOME;
 
@@ -171,17 +175,65 @@
         ctx.beginPath(); this.path(sphere); ctx.fillStyle = s; ctx.fill();
       }
 
+      // 실제 위치까지 옅은 점선 + 빈 동그라미
+      const front = (ll) => d3.geoDistance(ll, this.center) <= Math.PI / 2 - 0.03;
+      if (this.ghostLines.length) {
+        ctx.beginPath();
+        for (const [a, b] of this.ghostLines) this.path({ type: "LineString", coordinates: [a, b] });
+        ctx.setLineDash([4, 5]); ctx.strokeStyle = "rgba(43,45,66,0.55)"; ctx.lineWidth = 1.6; ctx.stroke(); ctx.setLineDash([]);
+        for (const [, b] of this.ghostLines) {
+          if (!front(b)) continue;
+          const [x, y] = this.projection(b);
+          ctx.beginPath(); ctx.arc(x, y, 3.5, 0, Math.PI * 2);
+          ctx.fillStyle = "rgba(255,255,255,0.8)"; ctx.fill(); ctx.lineWidth = 1.5; ctx.strokeStyle = "rgba(43,45,66,0.7)"; ctx.stroke();
+        }
+      }
+
       // 표시들 (보이는 쪽만)
       const all = [];
       if (this.home) all.push({ lonlat: this.home.lonlat, type: "home", text: this.home.name });
       all.push(...this.markers);
       if (this.pin) all.push(this.pin);
+      const vis = [];
       for (const m of all) {
-        if (d3.geoDistance(m.lonlat, this.center) > Math.PI / 2 - 0.03) continue;
+        if (!front(m.lonlat)) continue;
         const [x, y] = this.projection(m.lonlat);
-        drawMarker(ctx, m, x, y, T, now);
-        if (m.type === "pin" && now - m.t0 < 300) this.dirty = true; // 떨어지는 애니메이션
+        vis.push({ m, x, y });
       }
+      // 국기가 겹치면: 우선순위(선택 > pri 큰 순) 높은 것만 크게, 나머지는 작은 점. 이름도 겹치면 숨김
+      const flags = vis.filter((v) => v.m.type === "flag")
+        .sort((a, b) => (b.m.selected ? 1e9 : b.m.pri || 0) - (a.m.selected ? 1e9 : a.m.pri || 0));
+      const placed = [];
+      const hit = (a, b) => a[0] < b[2] && a[2] > b[0] && a[1] < b[3] && a[3] > b[1];
+      for (const v of flags) {
+        const box = [v.x - 3, v.y - 33, v.x + 29, v.y + 4];
+        v.mini = !v.m.selected && placed.some((b) => hit(b, box));
+        if (v.mini) continue;
+        placed.push(box);
+        const tw = (v.m.text || "").length * 11 + 6, tb = [v.x - tw / 2, v.y + 4, v.x + tw / 2, v.y + 17];
+        v.noText = !v.m.selected && placed.some((b) => hit(b, tb));
+        if (!v.noText) placed.push(tb);
+      }
+      this.hits = [];
+      const order = [...vis.filter((v) => v.m.type !== "flag"), ...flags.filter((v) => v.mini), ...flags.filter((v) => !v.mini).reverse()];
+      for (const v of order) {
+        drawMarker(ctx, v.m, v.x, v.y, T, now, v);
+        if (v.m.type === "flag") this.hits.push(v.mini ? { m: v.m, box: [v.x - 10, v.y - 10, v.x + 10, v.y + 10] } : { m: v.m, box: [v.x - 6, v.y - 34, v.x + 32, v.y + 18] });
+        if (v.m.type === "pin" && now - v.m.t0 < 300) this.dirty = true; // 떨어지는 애니메이션
+      }
+      if (this.bubble && front(this.bubble.lonlat)) {
+        const [x, y] = this.projection(this.bubble.lonlat);
+        drawBubble(ctx, x, y - 38, this.bubble.lines, this.w, T);
+      }
+    }
+
+    // 화면 좌표의 국기 (위에 그려진 것 먼저)
+    markerAt(x, y) {
+      for (let i = this.hits.length - 1; i >= 0; i--) {
+        const b = this.hits[i].box;
+        if (x >= b[0] && x <= b[2] && y >= b[1] && y <= b[3]) return this.hits[i].m;
+      }
+      return null;
     }
 
     // ---------- 보기 이동 ----------
@@ -310,7 +362,7 @@
           if (isTap && this.onTap) {
             const [x, y] = local(e);
             const ll = this.lonlatAt(x, y);
-            if (ll) this.onTap(ll);
+            if (ll || this.tapOutside) this.onTap(ll, x, y);
           }
           this._moved();
         }
@@ -348,7 +400,27 @@
     ctx.fillText(text, x, y);
   }
 
-  function drawMarker(ctx, m, x, y, T, now) {
+  // 말풍선: (x, y)가 꼬리 끝. 화면 밖으로 나가지 않게 좌우를 맞춤
+  function drawBubble(ctx, x, y, lines, W, T) {
+    const font = (s) => `${s}px Jua, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif`;
+    ctx.font = font(15); const w1 = ctx.measureText(lines[0]).width;
+    ctx.font = font(12); const w2 = lines[1] ? ctx.measureText(lines[1]).width : 0;
+    const w = Math.max(w1, w2) + 24, h = lines[1] ? 50 : 32;
+    const bx = clamp(x - w / 2, 6, W - w - 6), by = y - h - 9;
+    ctx.save();
+    ctx.fillStyle = "rgba(43,45,66,0.2)"; roundRect(ctx, bx + 2, by + 3, w, h, 12); ctx.fill();
+    ctx.fillStyle = "#fff"; ctx.strokeStyle = T.ink; ctx.lineWidth = 2.5;
+    roundRect(ctx, bx, by, w, h, 12); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(x - 7, by + h - 1); ctx.lineTo(x, y); ctx.lineTo(x + 7, by + h - 1);
+    ctx.fill(); ctx.stroke();
+    ctx.fillRect(x - 6, by + h - 4, 12, 4);
+    ctx.textAlign = "center"; ctx.fillStyle = T.ink;
+    ctx.font = font(15); ctx.fillText(lines[0], bx + w / 2, by + 21);
+    if (lines[1]) { ctx.font = font(12); ctx.fillStyle = T.accent; ctx.fillText(lines[1], bx + w / 2, by + 39); }
+    ctx.restore();
+  }
+
+  function drawMarker(ctx, m, x, y, T, now, v = {}) {
     if (m.type === "home") {
       ctx.beginPath();
       for (let i = 0; i < 10; i++) {
@@ -381,6 +453,15 @@
       ctx.lineWidth = 3; ctx.strokeStyle = "#c8323a"; ctx.stroke();
     } else if (m.type === "label") {
       haloText(ctx, m.text, x, y - 10, "#a11d24", 15);
+    } else if (m.type === "flag" && v.mini) {
+      // 겹쳐서 접힌 국기: 국기 색 작은 동그라미
+      const img = flagImg(m.id);
+      ctx.save();
+      ctx.beginPath(); ctx.arc(x, y, 6, 0, Math.PI * 2); ctx.closePath();
+      ctx.fillStyle = "#fff"; ctx.fill();
+      if (img.complete && img.naturalWidth) { ctx.clip(); ctx.drawImage(img, x - 8, y - 6, 16, 12); }
+      ctx.restore();
+      ctx.beginPath(); ctx.arc(x, y, 6, 0, Math.PI * 2); ctx.lineWidth = 1.5; ctx.strokeStyle = T.ink; ctx.stroke();
     } else if (m.type === "flag") {
       const img = flagImg(m.id);
       const fw = 26, fh = 19.5;
@@ -391,7 +472,8 @@
       ctx.lineWidth = 1.5; ctx.stroke();
       if (img.complete && img.naturalWidth) ctx.drawImage(img, x, y - 30, fw, fh);
       ctx.beginPath(); ctx.arc(x, y, 3, 0, Math.PI * 2); ctx.fillStyle = T.ink; ctx.fill();
-      if (m.text) haloText(ctx, m.text, x, y + 14, T.ink, 11);
+      if (m.selected) { ctx.lineWidth = 2.5; ctx.strokeStyle = T.accent; roundRect(ctx, x - 3, y - 33, fw + 6, fh + 6, 4); ctx.stroke(); }
+      if (m.text && !v.noText) haloText(ctx, m.text, x, y + 14, T.ink, 11);
     }
   }
   function haloTextLeft(ctx, text, x, y, fill, size) {

@@ -52,10 +52,34 @@
     startGlobe.redraw();
   }
 
-  function startGame(level) {
-    state.level = level;
+  // 나라 영역은 나라별 파일로 나뉘어 있어서, 이번 판에 나온 나라만 받음 (한 번 받으면 기억)
+  const loadGeometry = (c) =>
+    c.geometry ? Promise.resolve(c) :
+    (c.loading ||= fetch(`data/countries/${c.id}.json`).then((r) => {
+      if (!r.ok) throw new Error(c.id);
+      return r.json();
+    }).then((g) => { c.geometry = g; return c; }).catch((e) => { c.loading = null; throw e; }));
+
+  let starting = false;
+  async function startGame(level) {
+    if (starting) return;
+    starting = true;
+    // 단계별 풀(인구 순위 구간)에서 매번 무작위로 10개
     const pool = state.countries.filter((c) => c.level === level);
-    state.questions = shuffle(pool).slice(0, C.QUESTIONS_PER_GAME);
+    const picked = shuffle(pool).slice(0, C.QUESTIONS_PER_GAME);
+    const slow = setTimeout(() => toast("지도를 불러오는 중…"), 400);
+    try {
+      await Promise.all(picked.map(loadGeometry));
+    } catch (err) {
+      console.error(err);
+      toast("나라 지도를 불러오지 못했어요. 다시 눌러 주세요.");
+      return;
+    } finally {
+      clearTimeout(slow);
+      starting = false;
+    }
+    state.level = level;
+    state.questions = picked;
     state.index = 0;
     state.answers = [];
     show("game");
@@ -220,6 +244,7 @@
     t: 1,           // 0 = 정상 지구, 1 = 내 머릿속 지구 (전환 애니메이션)
     target: 1,
     dirty: true,
+    selected: null, // 말풍선을 띄운 나라 id
 
     invalidate() { this.dirty = true; },
 
@@ -227,8 +252,16 @@
       if (!mindGlobe) {
         mindGlobe = new GlobeView($("mind-globe"), {
           land: state.landCoarse, landCoarse: state.landCoarse, autoRotate: true, padding: 0.8,
+          onTap: (ll, x, y) => {
+            // 국기를 누르면 말풍선, 다른 곳을 누르면 닫기
+            const m = mindGlobe.markerAt(x, y);
+            this.selected = m && m.id !== this.selected ? m.id : null;
+            if (this.selected) mindGlobe.autoPausedUntil = performance.now() + 6000;
+            this.apply();
+          },
         });
         mindGlobe.home = null;
+        mindGlobe.tapOutside = true;
       }
       if (this.dirty) this.rebuild();
       mindGlobe.redraw();
@@ -247,12 +280,16 @@
         this.limited = this.warp.fitLimits(C.MIND_LAMBDA);  // 부딪히는 나라만 덜 과장
         this.safe = this.warp.safeLambda(C.MIND_LAMBDA);    // 그래도 남는 위험이 있으면 전체 과장을 낮춤 (드묾)
         this.statsText = `지금까지 ${nCountries}개 나라 · ${nPlays}번 찍은 기록`;
+        // 처음엔 정상 지구에서 머릿속 지구로 천천히 바뀌는 걸 보여줌
+        this.t = 0; this.target = 0;
+        this.syncToggle();
         this.apply();
+        setTimeout(() => this.toggle(1800), 350);
       }, 30);
       // 처음엔 가장 크게 빗나간 나라 쪽을 보여줌
       const far = this.records.slice().sort((a, b) => b.km - a.km)[0];
       if (far && mindGlobe) mindGlobe.flyTo(far.g, 1, 0);
-      this.t = 1; this.target = 1;
+      this.t = 0; this.target = 0; this.selected = null;
       this.syncToggle();
     },
 
@@ -263,18 +300,28 @@
       const lam = this.lambda() * this.t;
       mindGlobe.landOverride = this.warp.warpGeometry(state.landCoarse, lam);
       mindGlobe.bordersOverride = state.bordersCoarse ? this.warp.warpGeometry(state.bordersCoarse, lam) : null;
-      mindGlobe.markers = this.records.map((r) => ({ lonlat: this.warp.warp(r.s, lam), type: "flag", id: r.id, text: r.ko }));
+      const pos = this.records.map((r) => this.warp.warp(r.s, lam));
+      mindGlobe.markers = this.records.map((r, i) => ({
+        lonlat: pos[i], type: "flag", id: r.id, text: r.ko, pri: r.km, selected: r.id === this.selected,
+      }));
+      // 국기(머릿속 위치) → 실제 위치 옅은 점선. 거의 안 움직였으면 생략
+      mindGlobe.ghostLines = this.records.map((r, i) => [pos[i], r.s]).filter(([p, s]) => d3.geoDistance(p, s) > 0.02);
+      const sel = this.records.find((r) => r.id === this.selected);
+      mindGlobe.bubble = !sel ? null : {
+        lonlat: pos[this.records.indexOf(sel)],
+        lines: [sel.ko, sel.km < 1 ? `${sel.n}번 모두 정답!` : `평균 ${fmtKm(sel.km)} 빗나감 · ${sel.n}번 찍음`],
+      };
       mindGlobe.redraw();
-      const notes = [`틀린 만큼 ${C.MIND_LAMBDA}배로 과장했어요`];
+      const notes = [`틀린 만큼 ${C.MIND_LAMBDA}배로 과장했어요 · 국기를 눌러 보세요`];
       if (this.statsText) notes.push(this.statsText);
       $("mind-note").textContent = notes.join(" · ");
     },
 
     // 정상 ↔ 머릿속 부드럽게 전환
-    toggle() {
+    toggle(ms = 900) {
       this.target = this.target === 1 ? 0 : 1;
       this.syncToggle();
-      const from = this.t, to = this.target, t0 = performance.now(), ms = 900;
+      const from = this.t, to = this.target, t0 = performance.now();
       cancelAnimationFrame(this.raf);
       const step = (now) => {
         const k = Math.min(1, (now - t0) / ms), e = k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
@@ -335,7 +382,7 @@
       const [land, coarse, data, borders, bordersCoarse] = await Promise.all([
         json("data/land.json"),
         json("data/land-coarse.json"),
-        json("data/countries.json"),
+        json("data/countries/index.json"),
         C.SHOW_BORDERS ? json("data/borders.json") : none,
         C.SHOW_BORDERS ? json("data/borders-coarse.json") : none,
       ]);

@@ -10,8 +10,12 @@ globalThis.d3 = d3;
 await import(pathToFileURL(path.join(root, "js", "geo.js")).href);
 const { Geo } = globalThis;
 
-const { countries } = JSON.parse(fs.readFileSync(path.join(root, "data", "countries.json"), "utf8"));
+// 나라 목록 + 나라별 영역 파일을 합쳐서 씀
+const { countries } = JSON.parse(fs.readFileSync(path.join(root, "data", "countries", "index.json"), "utf8"));
+for (const c of countries) c.geometry = JSON.parse(fs.readFileSync(path.join(root, "data", "countries", c.id + ".json"), "utf8"));
 const byName = Object.fromEntries(countries.map((c) => [c.ko, c]));
+// 변형 테스트는 예전 버전의 30개 나라로 (결과가 흔들리지 않게)
+const ORIG30 = "us cn jp ru ca au br in gb it fr es de mx ar eg th vn ph id pt nl ch gr tr sa ma za nz mn".split(" ").map((id) => countries.find((c) => c.id === id));
 const config = { SCORE_MAX_PER_QUESTION: 100, SCORE_ZERO_KM: 3000 };
 
 let fail = 0;
@@ -49,8 +53,23 @@ const insidePoints = {
   뉴질랜드: [175.5, -39], 몽골: [106.9, 47.9],
 };
 for (const [ko, p] of Object.entries(insidePoints)) check(`${ko} 안쪽`, dist(ko, p), 0, 0);
-check("출제 나라 수", countries.length, 30, 0);
-for (const lv of ["easy", "normal", "hard"]) check(`${lv} 나라 수`, countries.filter((c) => c.level === lv).length, 10, 0);
+check("나라 수 (인구 1~100위 + 예전 나라 3개)", countries.length, 103, 0);
+const LV_COUNT = { easy: 15, normal: 24, hard: 60 };
+for (const lv of Object.keys(LV_COUNT)) check(`${lv} 풀 크기`, countries.filter((c) => c.level === lv).length, LV_COUNT[lv], 0);
+check("한국은 출제 안 함", countries.find((c) => c.id === "kr").level === "none" ? 1 : 0, 1, 0);
+const fileOk = countries.filter((c) => c.geometry.coordinates.length && fs.existsSync(path.join(root, "flags", c.id + ".svg"))).length;
+check("모든 나라에 영역·국기 파일", fileOk, countries.length, 0);
+// 국기·이름표 위치(lp)가 자기 나라에서 너무 멀지 않은지 (초승달 모양 나라는 중심이 밖일 수 있음)
+const farLp = countries.map((c) => [c.ko, Geo.distanceToCountry(c.lp, c.geometry).km]).filter(([, km]) => km > 150);
+check(`국기 위치가 나라에서 150km 넘게 벗어난 나라 ${farLp.map((x) => x[0]).join(",") || "없음"}`, farLp.length, 0, 0);
+
+console.log("\n[새로 추가한 나라 안쪽] 0km 이어야 함");
+for (const [ko, p] of Object.entries({
+  파키스탄: [73.05, 33.7], 나이지리아: [7.5, 9.05], 콩고민주공화국: [15.3, -4.33], 소말리아: [45.3, 2.05],
+  "소말리아(소말릴란드)": [44.06, 9.56], 코트디부아르: [-5.3, 6.8], 대만: [121.5, 25.03], 칠레: [-70.65, -33.45],
+  에콰도르: [-78.5, -0.2], 오스트리아: [16.37, 48.2],
+})) check(`${ko} 안쪽`, dist(ko.replace(/\(.*\)/, ""), p), 0, 0);
+check("갈라파고스 → 에콰도르 (본토 아님, 900km 이상)", Math.min(dist("에콰도르", [-90.5, -0.7]), 1200), 1000, 200);
 
 console.log("\n[나라 밖] 국경까지 거리");
 // 이집트 남쪽 국경은 북위 22도 직선 → 북위 20도에서 위도 2도(≈222km)
@@ -148,7 +167,7 @@ console.log("\n[내 머릿속 지구 변형]");
   let seed = 11;
   const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
   const history3 = {};
-  for (const c of countries) { const s = labelPoint(c.geometry); history3[c.id] = [{ g: [s[0] + (rnd() - 0.5) * 60, Math.max(-80, Math.min(80, s[1] + (rnd() - 0.5) * 40))], km: 500 + rnd() * 3000 }]; }
+  for (const c of ORIG30) { const s = labelPoint(c.geometry); history3[c.id] = [{ g: [s[0] + (rnd() - 0.5) * 60, Math.max(-80, Math.min(80, s[1] + (rnd() - 0.5) * 40))], km: 500 + rnd() * 3000 }]; }
   const w3 = MindWarp.create(MindWarp.recordsFrom(history3, countries, labelPoint), cfg);
   const t0 = performance.now();
   const before3 = w3.minDet(3);
@@ -165,7 +184,7 @@ console.log("\n[내 머릿속 지구 변형]");
   for (const [name, spread, kmMin, kmMax] of [["보통 실력(오차 200~1,000km)", 12, 200, 1000], ["크게 빗나감(오차 500~3,500km)", 60, 500, 3500]]) {
     seed = 7;
     const h = {};
-    for (const c of countries) { const s = labelPoint(c.geometry); h[c.id] = [{ g: [s[0] + (rnd() - 0.5) * spread, Math.max(-80, Math.min(80, s[1] + (rnd() - 0.5) * spread * 0.6))], km: kmMin + rnd() * (kmMax - kmMin) }]; }
+    for (const c of ORIG30) { const s = labelPoint(c.geometry); h[c.id] = [{ g: [s[0] + (rnd() - 0.5) * spread, Math.max(-80, Math.min(80, s[1] + (rnd() - 0.5) * spread * 0.6))], km: kmMin + rnd() * (kmMax - kmMin) }]; }
     const recs = MindWarp.recordsFrom(h, countries, labelPoint);
     const w = MindWarp.create(recs, real);
     const t = performance.now();

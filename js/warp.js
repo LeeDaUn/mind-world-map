@@ -20,14 +20,14 @@
   const unit = (a) => { const n = norm(a); return [a[0] / n, a[1] / n, a[2] / n]; };
   const angle = (a, b) => Math.atan2(norm(cross(a, b)), dot(a, b));
 
-  // history: { 나라id: [{g:[lon,lat], km}] },  countries: [{id, ko, geometry}]
+  // history: { 나라id: [{g:[lon,lat], km}] },  countries: [{id, ko, lp 또는 geometry}]
   // → 변형에 쓸 나라별 기록
   function recordsFrom(history, countries, labelPoint) {
     const out = [];
     for (const c of countries) {
       const h = history[c.id];
       if (!h || !h.length) continue;
-      const s = labelPoint(c.geometry);
+      const s = c.lp || labelPoint(c.geometry); // lp: 미리 계산한 이름표 위치
       const km = h.reduce((t, x) => t + x.km, 0) / h.length;
       const sum = h.reduce((t, x) => { const v = vec(x.g); return [t[0] + v[0], t[1] + v[1], t[2] + v[2]]; }, [0, 0, 0]);
       const g = norm(sum) > 1e-9 ? toLL(unit(sum)) : h[h.length - 1].g;
