@@ -1,0 +1,16 @@
+{
+  "name": "mindworldmap-tools",
+  "private": true,
+  "type": "module",
+  "description": "지도 데이터 만들기와 거리 계산 테스트용 (사이트 배포에는 필요 없음)",
+  "scripts": {
+    "build-data": "node build-data.mjs",
+    "test": "node test-distance.mjs"
+  },
+  "devDependencies": {
+    "d3-geo": "3.1.1",
+    "flag-icons": "7.2.3",
+    "topojson-client": "3.1.0",
+    "world-atlas": "2.0.2"
+  }
+}
