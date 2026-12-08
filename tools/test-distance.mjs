@@ -158,6 +158,23 @@ console.log("\n[내 머릿속 지구 변형]");
   const ms = performance.now() - t0;
   check(`30개 나라 무작위: 최소 넓이비 ≥ 0.25 (한계 ${lim3}개, 전체 ${safe3.toFixed(2)}배, 계산 ${ms.toFixed(0)}ms)`, w3.minDet(safe3) >= 0.25 ? 1 : 0, 1, 0);
   check("30개 나라 무작위: 전체 과장은 3배 유지", safe3, 3, 0);
+
+  // 실제 설정(10배 고정, 넓은 범위)으로도 접히지 않는지
+  const real = { MIND_LAMBDA: 10, MIND_MIN_SIGMA_DEG: 25, MIND_MAX_SIGMA_DEG: 60, MIND_SIGMA_RATIO: 1.25, MIND_MIN_DET: 0.1, MIND_MAX_SHIFT_DEG: 70 };
+  const L = real.MIND_LAMBDA;
+  for (const [name, spread, kmMin, kmMax] of [["보통 실력(오차 200~1,000km)", 12, 200, 1000], ["크게 빗나감(오차 500~3,500km)", 60, 500, 3500]]) {
+    seed = 7;
+    const h = {};
+    for (const c of countries) { const s = labelPoint(c.geometry); h[c.id] = [{ g: [s[0] + (rnd() - 0.5) * spread, Math.max(-80, Math.min(80, s[1] + (rnd() - 0.5) * spread * 0.6))], km: kmMin + rnd() * (kmMax - kmMin) }]; }
+    const recs = MindWarp.recordsFrom(h, countries, labelPoint);
+    const w = MindWarp.create(recs, real);
+    const t = performance.now();
+    const lim = w.fitLimits(L), safe = w.safeLambda(L), dt = performance.now() - t;
+    const moved = recs.map((r) => Geo.distanceKm(r.s, w.warp(r.s, safe)));
+    const avg = moved.reduce((a, b) => a + b, 0) / moved.length;
+    console.log(`  10배 ${name}: 한계 ${lim}개, 전체 ${safe.toFixed(2)}배, 평균 이동 ${avg.toFixed(0)}km, 최대 ${Math.max(...moved).toFixed(0)}km, ${dt.toFixed(0)}ms`);
+    check(`10배 ${name}: 최소 넓이비 ≥ 0.1 (안 뒤집힘)`, w.minDet(safe) >= 0.1 ? 1 : 0, 1, 0);
+  }
 }
 
 console.log(fail ? `\n실패 ${fail}개` : "\n모두 통과");

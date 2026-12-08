@@ -40,6 +40,9 @@
     const minSigma = cfg.MIND_MIN_SIGMA_DEG * RAD;
     const ratio = cfg.MIND_SIGMA_RATIO;
     const maxShift = (cfg.MIND_MAX_SHIFT_DEG || 40) * RAD;
+    const maxSigma = (cfg.MIND_MAX_SIGMA_DEG || 90) * RAD;
+    // 범위 = 비율 × 이동량 (최소~최대 반경 사이). 이동량/범위 < √e 이면 한 나라만으로는 접히지 않음
+    const sigmaOf = (amp) => Math.min(maxSigma, Math.max(minSigma, ratio * amp));
     const fields = [];
     for (const r of records) {
       if (r.km < 1) continue; // 맞힌 나라는 움직이지 않음
@@ -58,7 +61,7 @@
       let vx = 0, vy = 0, vz = 0;
       for (const f of fields) {
         const amp = ampOf(f, lambda);
-        const sigma = Math.max(minSigma, ratio * amp);
+        const sigma = sigmaOf(amp);
         const d = angle(p, f.s);
         if (d > sigma * 3.2) continue;
         const w = amp * Math.exp(-(d * d) / (2 * sigma * sigma));
@@ -91,7 +94,7 @@
     }
 
     // 변형 영향권 안의 격자 점들
-    const reach = (f, lambda) => { const amp = ampOf(f, lambda); return Math.max(minSigma, ratio * amp) * 3.2 + amp; };
+    const reach = (f, lambda) => { const amp = ampOf(f, lambda); return sigmaOf(amp) * 3.2 + amp; };
     function gridPoints(lambda) {
       const pts = [];
       for (let lat = -84; lat <= 84; lat += 3) {
@@ -118,7 +121,7 @@
         if (!bad.length) break;
         for (const f of fields) {
           const amp = ampOf(f, lambdaMax);
-          const sigma = Math.max(minSigma, ratio * amp);
+          const sigma = sigmaOf(amp);
           // 그 지점에서 이 나라가 끄는 힘이 15% 이상일 때만 (d < 1.95σ)
           if (bad.some((p) => angle(p, f.s) < sigma * 1.95)) f.limit = amp * 0.8;
         }

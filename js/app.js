@@ -244,8 +244,8 @@
       $("mind-note").textContent = "계산 중…";
       // 한계 계산은 조금 걸리므로 화면을 먼저 그린 뒤에
       setTimeout(() => {
-        this.limited = this.warp.fitLimits(3);  // 부딪히는 나라만 덜 과장
-        this.safe = this.warp.safeLambda(3);    // 그래도 남는 위험이 있으면 전체 과장을 낮춤 (드묾)
+        this.limited = this.warp.fitLimits(C.MIND_LAMBDA);  // 부딪히는 나라만 덜 과장
+        this.safe = this.warp.safeLambda(C.MIND_LAMBDA);    // 그래도 남는 위험이 있으면 전체 과장을 낮춤 (드묾)
         this.statsText = `지금까지 ${nCountries}개 나라 · ${nPlays}번 찍은 기록`;
         this.apply();
       }, 30);
@@ -256,24 +256,18 @@
       this.syncToggle();
     },
 
-    lambda() { return Math.min(+$("mind-amount").value, this.safe); },
+    lambda() { return Math.min(C.MIND_LAMBDA, this.safe); },
 
     apply() {
       if (!this.warp || !mindGlobe) return;
-      const want = +$("mind-amount").value;
       const lam = this.lambda() * this.t;
       mindGlobe.landOverride = this.warp.warpGeometry(state.landCoarse, lam);
       mindGlobe.bordersOverride = state.bordersCoarse ? this.warp.warpGeometry(state.bordersCoarse, lam) : null;
       mindGlobe.markers = this.records.map((r) => ({ lonlat: this.warp.warp(r.s, lam), type: "flag", id: r.id, text: r.ko }));
       mindGlobe.redraw();
-      $("mind-amount-label").textContent = want.toFixed(1) + "배";
-      const capped = want > this.safe + 1e-6;
-      const notes = [];
-      if (capped) notes.push(`땅이 뒤집히지 않게 ${this.safe.toFixed(1)}배에서 멈췄어요`);
-      else if (this.limited) notes.push(`${this.limited}개 나라는 땅이 꼬이지 않게 덜 끌었어요`);
+      const notes = [`틀린 만큼 ${C.MIND_LAMBDA}배로 과장했어요`];
       if (this.statsText) notes.push(this.statsText);
       $("mind-note").textContent = notes.join(" · ");
-      $("mind-note").classList.toggle("warn", capped);
     },
 
     // 정상 ↔ 머릿속 부드럽게 전환
@@ -402,11 +396,6 @@
       mindGlobe.autoPausedUntil = 0;
       $("btn-auto").setAttribute("aria-pressed", String(on));
       $("btn-auto").textContent = on ? "자동 회전 켬" : "자동 회전 끔";
-    });
-    let sliderRaf;
-    $("mind-amount").addEventListener("input", () => {
-      cancelAnimationFrame(sliderRaf);
-      sliderRaf = requestAnimationFrame(() => mind.apply());
     });
   }
 
