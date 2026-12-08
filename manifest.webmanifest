@@ -1,0 +1,17 @@
+{
+  "name": "내 머릿속 세계지도",
+  "short_name": "머릿속 세계지도",
+  "description": "지구본을 돌려 나라 위치를 찍어 보고, 내 머릿속 세계지도와 실제를 비교하는 게임",
+  "lang": "ko",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#fff4dc",
+  "theme_color": "#fff4dc",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

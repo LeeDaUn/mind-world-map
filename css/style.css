@@ -168,6 +168,21 @@ button { font: inherit; color: inherit; cursor: pointer; }
   font-size: 15px;
 }
 
+/* 내가 헷갈리는 나라 TOP 5 */
+.confuse {
+  margin-top: 16px; padding: 12px 14px 10px; border: var(--border); border-radius: var(--radius);
+  background: #fff; box-shadow: var(--pop); text-align: left;
+}
+.confuse h2 { margin: 0 0 8px; font-family: var(--title-font); font-weight: 400; font-size: 16px; text-align: center; }
+.confuse h2 b { font-weight: 400; color: var(--accent); }
+.confuse ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.confuse li { display: flex; align-items: center; gap: 8px; font-size: 14px; }
+.confuse .rank { width: 18px; font-family: var(--title-font); color: var(--ink-soft); text-align: center; flex: none; }
+.confuse img { width: 26px; height: 19.5px; object-fit: cover; border: 2px solid var(--line); border-radius: 3px; flex: none; }
+.confuse .name { flex: 1; min-width: 0; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.confuse .km { color: var(--accent); font-family: var(--title-font); white-space: nowrap; }
+.confuse .km small { color: var(--ink-soft); font-family: inherit; font-size: 11px; margin-left: 3px; }
+
 .text-btn {
   margin-top: 18px;
   padding: 8px 12px;

@@ -55,3 +55,9 @@ cd C:\Users\User\Desktop\ProjectDaun\11_MindWorldMap\tools; npm install; node te
 GitHub 비공개 레포와 Vercel 프로젝트를 연결해 두었습니다. `main`에 push하면 자동으로 다시 배포됩니다.
 - 빌드 없음 (Framework: Other, Build Command 없음, Output Directory: 루트)
 - `tools/`와 이 README는 `.vercelignore`로 배포에서 빠집니다.
+
+## 홈 화면 추가 · 오프라인
+- `manifest.webmanifest` + `icons/`(원본: `tools/icon.html`)로 폰 홈 화면에 앱처럼 추가할 수 있다.
+- `sw.js`가 화면 파일은 인터넷 먼저(배포하면 바로 새 버전), 지도·국기는 저장본 먼저로 처리한다.
+- 한 판을 끝내면 나머지 나라 지도·국기를 조용히 받아 두어, 그다음부터는 인터넷 없이도 아무 나라나 나온다.
+- **지도 데이터(`data/`, `flags/`)를 다시 만들면 `sw.js`의 `DATA_VERSION`을 올려야** 폰에 새 데이터가 들어간다.

@@ -45,6 +45,7 @@
     }
     const plays = Object.values(store.get("mwm.history", {})).reduce((s, l) => s + l.length, 0);
     const hasRecord = plays > 0 || Object.keys(best).length > 0;
+    renderConfuse();
     $("btn-reset").disabled = !hasRecord;
     $("btn-reset").textContent = hasRecord ? `기록 지우기 (${plays}번 찍은 기록)` : "기록 없음";
     state.phase = "start";
@@ -61,6 +62,31 @@
     }).then((g) => { c.geometry = g; return c; }).catch((e) => { c.loading = null; throw e; }));
 
   let starting = false;
+  // 평균 오차가 큰 나라 5개 (3개 나라 이상 찍었을 때만)
+  function renderConfuse() {
+    const history = store.get("mwm.history", {});
+    const byId = Object.fromEntries(state.countries.map((c) => [c.id, c]));
+    const rows = Object.entries(history)
+      .filter(([id, l]) => byId[id] && l.length)
+      .map(([id, l]) => ({ c: byId[id], n: l.length, km: l.reduce((s, x) => s + x.km, 0) / l.length }));
+    const top = rows.filter((r) => r.km >= 1).sort((a, b) => b.km - a.km).slice(0, 5);
+    $("confuse").hidden = rows.length < 3 || !top.length;
+    const ol = $("confuse-list");
+    ol.textContent = "";
+    top.forEach((r, i) => {
+      const li = document.createElement("li");
+      li.innerHTML = `<span class="rank">${i + 1}</span><img alt=""><span class="name"></span><span class="km"></span>`;
+      li.querySelector("img").src = `flags/${r.c.id}.svg`;
+      li.querySelector(".name").textContent = r.c.ko;
+      const km = li.querySelector(".km");
+      km.textContent = "평균 " + fmtKm(r.km);
+      const small = document.createElement("small");
+      small.textContent = r.n + "번";
+      km.append(small);
+      ol.append(li);
+    });
+  }
+
   async function startGame(level) {
     if (starting) return;
     starting = true;
@@ -69,7 +95,7 @@
     const picked = shuffle(pool).slice(0, C.QUESTIONS_PER_GAME);
     const slow = setTimeout(() => toast("지도를 불러오는 중…"), 400);
     try {
-      await Promise.all(picked.map(loadGeometry));
+      await Promise.all([state.fineReady, ...picked.map(loadGeometry)]);
     } catch (err) {
       console.error(err);
       toast("나라 지도를 불러오지 못했어요. 다시 눌러 주세요.");
@@ -179,6 +205,7 @@
 
   // ---------- 결과 ----------
   function showResult() {
+    prefetchAllCountries();
     state.phase = "result";
     show("result");
     setTab("flat");
@@ -403,33 +430,63 @@
     toastTimer = setTimeout(() => (t.hidden = true), 2200);
   }
 
+  // ---------- 오프라인 (서비스 워커) ----------
+  function registerSW() {
+    if (!("serviceWorker" in navigator) || !window.isSecureContext) return;
+    navigator.serviceWorker.register("sw.js").catch((e) => console.warn("서비스 워커 등록 실패", e));
+  }
+  // 한 판 끝나면, 아직 안 받은 나라 지도를 조용히 받아 둠 → 다음부터 인터넷 없이도 아무 나라나 출제 가능
+  let prefetched = false;
+  function prefetchAllCountries() {
+    if (prefetched || !navigator.serviceWorker || !navigator.serviceWorker.controller) return;
+    prefetched = true;
+    const idle = window.requestIdleCallback || ((f) => setTimeout(f, 1500));
+    idle(async () => {
+      for (const c of state.countries) {
+        if (c.level === "none" || c.geometry) continue;
+        try { await fetch(`data/countries/${c.id}.json`); await fetch(`flags/${c.id}.svg`); } catch { return; }
+      }
+    });
+  }
+
   // ---------- 시작하기 ----------
   async function init() {
     try {
       const json = (f) => fetch(f).then((r) => r.json());
       const none = Promise.resolve(null);
-      const [land, coarse, data, borders, bordersCoarse] = await Promise.all([
-        json("data/land.json"),
+      // 시작 화면에 필요한 가벼운 지도(약 160KB)만 먼저 받고,
+      // 정밀 지도(약 800KB)는 화면이 뜬 뒤 뒤에서 받음. 게임 시작 때 다 받았는지 기다림.
+      const [coarse, data, bordersCoarse] = await Promise.all([
         json("data/land-coarse.json"),
         json("data/countries/index.json"),
-        C.SHOW_BORDERS ? json("data/borders.json") : none,
         C.SHOW_BORDERS ? json("data/borders-coarse.json") : none,
       ]);
       state.countries = data.countries;
-      state.land = topojson.feature(land, land.objects.land);
       state.landCoarse = coarse;
-      state.borders = borders;
       state.bordersCoarse = bordersCoarse;
       show("game"); // 크기를 재려면 화면이 보여야 함
       globe = new GlobeView($("globe"), {
-        land: state.land, landCoarse: state.landCoarse, borders, bordersCoarse, onTap, padding: 0.84,
+        land: state.landCoarse, landCoarse: state.landCoarse, borders: bordersCoarse, bordersCoarse, onTap, padding: 0.84,
       });
+      const loadFine = () => Promise.all([
+        json("data/land.json"),
+        C.SHOW_BORDERS ? json("data/borders.json") : none,
+      ]).then(([land, borders]) => {
+        state.land = topojson.feature(land, land.objects.land);
+        state.borders = borders;
+        globe.land = state.land;
+        globe.borders = borders || bordersCoarse;
+        globe.redraw();
+      });
+      // 실패하면 게임 시작 때 한 번 더 시도
+      state.fineReady = loadFine().catch(() => { state.fineReady = loadFine(); return state.fineReady; });
       startGlobe = new GlobeView($("start-globe"), {
         land: state.landCoarse, landCoarse: state.landCoarse, borders: bordersCoarse,
         autoRotate: true, padding: 0.92, center: [127, 20],
       });
       renderStart();
       $("loading").hidden = true;
+      registerSW();
     } catch (err) {
       console.error(err);
       $("loading").textContent = "지도를 불러오지 못했어요. 새로고침해 주세요.";

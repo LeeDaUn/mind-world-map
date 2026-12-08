@@ -4,6 +4,13 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
   <meta name="theme-color" content="#fff4dc">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon-192.png" type="image/png">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="머릿속 세계지도">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <title>내 머릿속 세계지도</title>
   <meta name="description" content="지구본을 돌려 나라 위치를 찍어 보고, 내 머릿속 세계지도와 실제를 비교하는 게임">
   <!-- 카카오톡·SNS 공유 미리보기 (이미지 원본: tools/og.html) -->
@@ -42,6 +49,10 @@
           <span class="level-name">어려움 <span class="stars">★★★</span></span>
           <span class="level-best" data-best="hard">-</span>
         </button>
+      </div>
+      <div class="confuse" id="confuse" hidden>
+        <h2>내가 헷갈리는 나라 <b>TOP 5</b></h2>
+        <ol id="confuse-list"></ol>
       </div>
       <button class="text-btn" id="btn-reset">기록 지우기</button>
     </div>

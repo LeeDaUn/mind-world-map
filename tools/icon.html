@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<!-- 홈 화면 아이콘(icons/*.png) 원본. 브라우저에서 열면 512·192·180px 캔버스를 그림 -->
+<style>body { margin: 0; background: #ddd; display: flex; gap: 10px; align-items: flex-start; } canvas { display: block; }</style>
+</head>
+<body>
+<script src="../vendor/d3-array.min.js"></script>
+<script src="../vendor/d3-geo.min.js"></script>
+<script>
+(async () => {
+  const [land, borders] = await Promise.all(
+    ["../data/land-coarse.json", "../data/borders-coarse.json"].map((u) => fetch(u).then((r) => r.json())));
+  const pin = await new Promise((res) => { const i = new Image(); i.onload = () => res(i); i.src = "../flags/kr.svg"; });
+
+  // 배경은 꽉 채움(안드로이드가 동그랗게 잘라도 되게), 지구본은 가운데 72%
+  function draw(S) {
+    const cv = document.createElement("canvas");
+    cv.width = cv.height = S;
+    const ctx = cv.getContext("2d");
+    ctx.fillStyle = "#fff4dc"; ctx.fillRect(0, 0, S, S);
+    ctx.fillStyle = "#f3dfb4";
+    const step = S / 16;
+    for (let y = step / 2; y < S; y += step) for (let x = step / 2; x < S; x += step) { ctx.beginPath(); ctx.arc(x, y, S / 200, 0, 7); ctx.fill(); }
+    const R = S * 0.36, cx = S / 2, cy = S / 2 - S * 0.01;
+    const proj = d3.geoOrthographic().scale(R).translate([cx, cy]).rotate([-120, -22]).clipAngle(90);
+    const path = d3.geoPath(proj, ctx);
+    ctx.fillStyle = "rgba(43,45,66,0.18)";
+    ctx.beginPath(); ctx.ellipse(cx + S * 0.01, cy + R + S * 0.03, R * 0.75, S * 0.025, 0, 0, 7); ctx.fill();
+    const g = ctx.createRadialGradient(cx - R * 0.35, cy - R * 0.35, R * 0.1, cx, cy, R);
+    g.addColorStop(0, "#a9e4ff"); g.addColorStop(0.6, "#5cbcf2"); g.addColorStop(1, "#3a98d6");
+    ctx.beginPath(); path({ type: "Sphere" }); ctx.fillStyle = g; ctx.fill();
+    ctx.beginPath(); path(land); ctx.fillStyle = "#b6e388"; ctx.fill();
+    ctx.strokeStyle = "#3f7d3a"; ctx.lineWidth = Math.max(1, S / 180); ctx.lineJoin = "round"; ctx.stroke();
+    if (S >= 300) { ctx.beginPath(); path(borders); ctx.strokeStyle = "rgba(63,125,58,0.6)"; ctx.lineWidth = S / 400; ctx.stroke(); }
+    ctx.beginPath(); path({ type: "Sphere" }); ctx.strokeStyle = "#2b2d42"; ctx.lineWidth = S / 55; ctx.stroke();
+    ctx.beginPath(); ctx.ellipse(cx - R * 0.45, cy - R * 0.55, R * 0.22, R * 0.1, -0.6, 0, 7);
+    ctx.fillStyle = "rgba(255,255,255,0.45)"; ctx.fill();
+    // 빨간 핀 (한국)
+    const [px, py] = proj([127, 37.5]), k = S / 512;
+    ctx.save(); ctx.translate(px, py); ctx.scale(k * 1.5, k * 1.5);
+    ctx.beginPath(); ctx.moveTo(0, 0);
+    ctx.bezierCurveTo(-6, -18, -22, -26, -22, -44); ctx.arc(0, -44, 22, Math.PI, 0);
+    ctx.bezierCurveTo(22, -26, 6, -18, 0, 0); ctx.closePath();
+    ctx.fillStyle = "#ff5a5f"; ctx.fill(); ctx.strokeStyle = "#2b2d42"; ctx.lineWidth = 4; ctx.stroke();
+    ctx.beginPath(); ctx.arc(0, -44, 8, 0, 7); ctx.fillStyle = "#fff"; ctx.fill();
+    ctx.restore();
+    document.body.append(cv);
+    return cv;
+  }
+  window.icons = { "icon-512.png": draw(512), "icon-192.png": draw(192), "apple-touch-icon.png": draw(180) };
+  document.body.dataset.ready = "1";
+})();
+</script>
+</body>
+</html>
