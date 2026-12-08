@@ -220,6 +220,7 @@
         drawMarker(ctx, v.m, v.x, v.y, T, now, v);
         if (v.m.type === "flag") this.hits.push(v.mini ? { m: v.m, box: [v.x - 10, v.y - 10, v.x + 10, v.y + 10] } : { m: v.m, box: [v.x - 6, v.y - 34, v.x + 32, v.y + 18] });
         if (v.m.type === "pin" && now - v.m.t0 < 300) this.dirty = true; // 떨어지는 애니메이션
+        if (v.m.type === "pulse" && now - v.m.t0 < PULSE_MS) this.dirty = true;
       }
       if (this.bubble && front(this.bubble.lonlat)) {
         const [x, y] = this.projection(this.bubble.lonlat);
@@ -274,6 +275,11 @@
         { lonlat: nearest, type: "dot" },
         { lonlat: labelPoint(country.geometry), type: "label", text: country.ko },
       ];
+      // 작은 나라(반경 약 400km 미만)는 어디인지 잘 안 보여서 깜빡이는 동그라미를 더함
+      const lp = labelPoint(country.geometry);
+      let rad = 0;
+      for (const p of country.geometry.coordinates) for (const pt of p[0]) rad = Math.max(rad, d3.geoDistance(lp, pt));
+      if (rad < 0.063) this.markers.unshift({ lonlat: lp, type: "pulse", t0: performance.now() + 500 });
       if (this.pin) this.pin.hit = inside;
       // 핀, 가장 가까운 국경, 나라가 모두 보이게
       const center = inside ? guess : d3.geoInterpolate(guess, nearest)(0.5);
@@ -420,7 +426,19 @@
     ctx.restore();
   }
 
+  const PULSE_MS = 4200;
   function drawMarker(ctx, m, x, y, T, now, v = {}) {
+    if (m.type === "pulse") {
+      // 1.4초마다 퍼지는 동그라미 두 개
+      const t = now - m.t0;
+      if (t < 0 || t > PULSE_MS) return;
+      for (const off of [0, 700]) {
+        const k = ((t + off) % 1400) / 1400;
+        ctx.beginPath(); ctx.arc(x, y, 10 + k * 34, 0, Math.PI * 2);
+        ctx.lineWidth = 3.5 * (1 - k) + 0.5; ctx.strokeStyle = `rgba(255,90,95,${(1 - k) * 0.95})`; ctx.stroke();
+      }
+      return;
+    }
     if (m.type === "home") {
       ctx.beginPath();
       for (let i = 0; i < 10; i++) {

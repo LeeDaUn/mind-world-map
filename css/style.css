@@ -241,6 +241,43 @@ button { font: inherit; color: inherit; cursor: pointer; }
   text-overflow: ellipsis;
 }
 
+/* 첫 문제 조작 안내: 손가락이 옆으로 끌었다가(돌리기) 가운데를 톡 */
+.gesture-demo { position: absolute; inset: 0; pointer-events: none; z-index: 3; }
+.gesture-demo > span { position: absolute; left: 50%; top: 46%; }
+.g-finger {
+  width: 34px; height: 34px; margin: -17px 0 0 -17px; border-radius: 50%;
+  background: rgba(255, 255, 255, 0.9); border: 3px solid var(--ink); box-shadow: var(--pop);
+  animation: g-finger 2.8s ease-in-out 2;
+}
+.g-trail {
+  height: 8px; margin: -4px 0 0 -70px; width: 140px; border-radius: 8px;
+  background: linear-gradient(90deg, rgba(255,255,255,0), rgba(255,255,255,0.85));
+  transform-origin: left center; animation: g-trail 2.8s ease-in-out 2; opacity: 0;
+}
+.g-ring {
+  width: 34px; height: 34px; margin: -17px 0 0 -17px; border-radius: 50%;
+  border: 3px solid var(--accent, #ff5a5f); opacity: 0; animation: g-ring 2.8s ease-out 2;
+}
+.g-label {
+  transform: translate(-50%, 34px); padding: 3px 10px; border: 2px solid var(--ink); border-radius: 999px;
+  background: #fff; font-family: var(--title-font); font-size: 14px; white-space: nowrap; opacity: 0;
+}
+.g-drag { animation: g-drag-label 2.8s ease-in-out 2; }
+.g-tap { animation: g-tap-label 2.8s ease-in-out 2; }
+@keyframes g-finger {
+  0% { transform: translateX(-70px); opacity: 0; }
+  8% { transform: translateX(-70px); opacity: 1; }
+  45% { transform: translateX(70px); opacity: 1; }
+  55% { transform: translateX(0) scale(1); opacity: 1; }
+  66% { transform: translateX(0) scale(0.8); }
+  74% { transform: translateX(0) scale(1); opacity: 1; }
+  100% { transform: translateX(0); opacity: 0; }
+}
+@keyframes g-trail { 0%, 8% { opacity: 0; transform: scaleX(0); } 45% { opacity: 1; transform: scaleX(1); } 55%, 100% { opacity: 0; } }
+@keyframes g-ring { 0%, 64% { opacity: 0; transform: scale(1); } 68% { opacity: 1; } 90%, 100% { opacity: 0; transform: scale(2.4); } }
+@keyframes g-drag-label { 0%, 5% { opacity: 0; } 12%, 45% { opacity: 1; } 52%, 100% { opacity: 0; } }
+@keyframes g-tap-label { 0%, 55% { opacity: 0; } 62%, 88% { opacity: 1; } 100% { opacity: 0; } }
+
 .map-hint {
   position: absolute;
   left: 50%;
@@ -480,7 +517,8 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .r-worst strong { font-size: 18px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
 .r-worst small { margin: 0; }
 .r-actions { display: flex; gap: 10px; max-width: 520px; margin: 0 auto; }
-.r-actions .primary-btn { flex: 1.4; }
+.r-actions .primary-btn { flex: 1.25; }
+.r-actions .secondary-btn { flex: 1; padding-left: 4px; padding-right: 4px; white-space: nowrap; }
 
 /* ---------- 기타 ---------- */
 .toast {

@@ -4,6 +4,8 @@ window.CONFIG = {
   SCORE_MAX_PER_QUESTION: 100,
   // 점수 = 100 × (1 − 거리 / SCORE_ZERO_KM), 최저 0점. 임시값.
   SCORE_ZERO_KM: 3000,
+  // 단계별 0점 거리. 어려움은 덜 알려진 나라(인구 41~100위)라 조금 너그럽게
+  SCORE_ZERO_KM_BY_LEVEL: { easy: 3000, normal: 3000, hard: 4000 },
 
   // 지도
   ROTATE: [-150, 0],          // 태평양 중심

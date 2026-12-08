@@ -111,6 +111,18 @@
     globe.resetView(state.index > 0);
     updateConfirm();
     $("map-hint").hidden = state.hintShown;
+    // 처음 하는 사람에게만: 첫 문제에서 손가락 그림으로 "끌어서 돌리기 · 톡 찍기"를 보여줌
+    if (state.index === 0 && !store.get("mwm.tutorial", false)) {
+      store.set("mwm.tutorial", true);
+      const demo = $("gesture-demo");
+      demo.hidden = false;
+      clearTimeout(state.demoTimer);
+      state.demoTimer = setTimeout(hideDemo, 5600);
+    }
+  }
+  function hideDemo() {
+    clearTimeout(state.demoTimer);
+    $("gesture-demo").hidden = true;
   }
 
   function updateConfirm() {
@@ -132,7 +144,7 @@
     if (!state.guess || state.phase !== "question") return;
     const country = state.questions[state.index];
     const r = Geo.distanceToCountry(state.guess, country.geometry);
-    const score = Geo.scoreFor(r.km, C);
+    const score = Geo.scoreFor(r.km, C, state.level);
     state.answers.push({ country, guess: state.guess, km: r.km, score, nearest: r.nearest });
     saveHistory(country.id, state.guess, r.km);
 
@@ -338,6 +350,23 @@
     },
   };
 
+  // ---------- 자랑하기 (카톡 등으로 점수 + 링크 보내기) ----------
+  async function brag() {
+    const s = state.summary;
+    const url = location.origin + "/";
+    const text = `🌏 내 머릿속 세계지도 ${s.levelName} ${s.total}점! (평균 ${fmtKm(s.avgKm)} 빗나감)\n너는 몇 점 나와? 해 봐!`;
+    if (navigator.share) {
+      try { await navigator.share({ title: "내 머릿속 세계지도", text, url }); return; }
+      catch (e) { if (e && e.name === "AbortError") return; }
+    }
+    try {
+      await navigator.clipboard.writeText(`${text}\n${url}`);
+      toast("복사했어요. 카톡에 붙여 넣어 보세요!");
+    } catch {
+      toast("이 브라우저에서는 공유가 안 돼요");
+    }
+  }
+
   // ---------- 이미지 저장 ----------
   let imageToken = 0;
   function prepareImage() {
@@ -407,6 +436,7 @@
     }
 
     for (const b of document.querySelectorAll(".level-btn")) b.addEventListener("click", () => startGame(b.dataset.level));
+    $("globe").addEventListener("pointerdown", hideDemo); // 직접 만지면 안내는 바로 닫음
     $("btn-confirm").addEventListener("click", confirmGuess);
     $("btn-next").addEventListener("click", next);
     document.addEventListener("keydown", (e) => {
@@ -424,6 +454,7 @@
     $("btn-home").addEventListener("click", renderStart);
     $("r-home").addEventListener("click", renderStart);
     $("r-save").addEventListener("click", saveImage);
+    $("r-brag").addEventListener("click", brag);
     $("r-again").addEventListener("click", () => startGame(state.level));
     $("btn-compare").addEventListener("click", () => {
       setCompare($("btn-compare").getAttribute("aria-pressed") !== "true");

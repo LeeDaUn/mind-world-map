@@ -76,9 +76,10 @@
     return { km: best * R, inside: false, nearest: lonlat(bestQ) };
   }
 
-  function scoreFor(km, cfg) {
+  function scoreFor(km, cfg, level) {
     const max = cfg.SCORE_MAX_PER_QUESTION;
-    return Math.max(0, Math.round(max * (1 - km / cfg.SCORE_ZERO_KM)));
+    const zero = (level && cfg.SCORE_ZERO_KM_BY_LEVEL && cfg.SCORE_ZERO_KM_BY_LEVEL[level]) || cfg.SCORE_ZERO_KM;
+    return Math.max(0, Math.round(max * (1 - km / zero)));
   }
 
   root.Geo = { distanceKm, distanceToCountry, scoreFor, EARTH_RADIUS_KM: R };
